@@ -1,0 +1,449 @@
+{
+  "schema_version": "cs-brand-manifest-v1",
+  "brand_name": "Example Home Services Co",
+  "rights": {
+    "status": "permitted",
+    "holder": "Example Home Services Co",
+    "basis": "owned",
+    "allowed_uses": [
+      "reference",
+      "embed",
+      "redistribute"
+    ],
+    "channels": [
+      "*"
+    ],
+    "territories": [
+      "*"
+    ],
+    "valid_from": "2026-01-01T00:00:00Z",
+    "expires_at": null,
+    "attribution": null,
+    "restrictions": [],
+    "recorded_by": "ba847825-df97-564b-b97c-0bc2e79224dc"
+  },
+  "assets": [
+    {
+      "id": "kitchen",
+      "role": "style_reference",
+      "file": "assets/example-style-kitchen.png",
+      "sha256": "ed26118ca24e6e4a5f0f16a78ef43ec361dcb2a61c30fc947d879786790d6cb9",
+      "mime_type": "image/png",
+      "ad_safe": true,
+      "allowed_uses": [
+        "ad",
+        "organic",
+        "library",
+        "website"
+      ],
+      "default": true,
+      "caption": "Warm kitchen, soft daylight",
+      "tags": {
+        "offers": [],
+        "angles": [
+          "comfort"
+        ],
+        "formats": [
+          "4:5"
+        ]
+      }
+    },
+    {
+      "id": "porch",
+      "role": "style_reference",
+      "file": "assets/example-style-porch.png",
+      "sha256": "4b94e5888f64002a74629e1920097232bb6b89ca4720f6c7df754e8e05dc6a7a",
+      "mime_type": "image/png",
+      "ad_safe": true,
+      "allowed_uses": [
+        "ad",
+        "organic",
+        "library",
+        "website"
+      ]
+    },
+    {
+      "id": "packshot",
+      "role": "style_reference",
+      "file": "assets/example-packshot.png",
+      "sha256": "8e90f18c0100bccd62b47afc878312e93246a66b5c44960c7d6b2608fe799338",
+      "mime_type": "image/png",
+      "ad_safe": false,
+      "allowed_uses": [
+        "website"
+      ],
+      "caption": "Product on white; never in adverts"
+    },
+    {
+      "id": "lines",
+      "role": "texture",
+      "file": "assets/example-texture-lines.png",
+      "sha256": "a9934ccd45eb2a9f8d4ce419e3ca60c94adab35d119544e639b12a7bb95df84f",
+      "mime_type": "image/png",
+      "ad_safe": true,
+      "allowed_uses": [
+        "ad",
+        "organic",
+        "library",
+        "website"
+      ]
+    },
+    {
+      "id": "mark",
+      "role": "logo",
+      "file": "assets/example-logo-primary.png",
+      "sha256": "e59471bf91bc47572a2d4013089e86b4ec7f0a6a8a0c5d28d0d0b7bf98a71af7",
+      "mime_type": "image/png",
+      "ad_safe": true,
+      "allowed_uses": [
+        "ad",
+        "organic",
+        "library",
+        "website"
+      ]
+    },
+    {
+      "id": "aileron",
+      "role": "font",
+      "file": "assets/aileron-regular.ttf",
+      "sha256": "69853909b940023570964e29cffe30da95aea8de3627736b5cd15ab30143169f",
+      "mime_type": "font/ttf",
+      "ad_safe": true,
+      "allowed_uses": [
+        "ad",
+        "organic",
+        "library",
+        "website"
+      ]
+    }
+  ],
+  "logos": [
+    {
+      "asset_id": "mark",
+      "role": "primary",
+      "allowed_backgrounds": [
+        "light"
+      ],
+      "min_width_px": 120,
+      "clear_space_ratio": 0.1
+    }
+  ],
+  "fonts": [
+    {
+      "family": "Aileron",
+      "role": "heading",
+      "asset_ids": [
+        "aileron"
+      ],
+      "weights": [
+        400
+      ]
+    },
+    {
+      "family": "Aileron",
+      "role": "body",
+      "asset_ids": [
+        "aileron"
+      ],
+      "weights": [
+        400
+      ]
+    }
+  ],
+  "palette": [
+    {
+      "token": "ink",
+      "hex": "#1D2B2A",
+      "role": "text"
+    },
+    {
+      "token": "paper",
+      "hex": "#F7F3EC",
+      "role": "background"
+    },
+    {
+      "token": "accent",
+      "hex": "#B5482A",
+      "role": "accent"
+    }
+  ],
+  "templates": [
+    {
+      "id": "split",
+      "canvases": [
+        "1:1",
+        "4:5"
+      ],
+      "uses": [
+        "ad",
+        "organic"
+      ],
+      "background": "paper",
+      "slots": {
+        "headline": {
+          "box": {
+            "x": 0.06,
+            "y": 0.58,
+            "w": 0.88,
+            "h": 0.15
+          },
+          "font_role": "heading",
+          "weight": 400,
+          "size_ratio": 0.075,
+          "min_size_ratio": 0.04,
+          "line_height": 1.15,
+          "color": "ink",
+          "align": "left",
+          "valign": "top"
+        },
+        "body": {
+          "box": {
+            "x": 0.06,
+            "y": 0.74,
+            "w": 0.88,
+            "h": 0.08
+          },
+          "font_role": "body",
+          "weight": 400,
+          "size_ratio": 0.036,
+          "min_size_ratio": 0.024,
+          "line_height": 1.15,
+          "color": "ink",
+          "align": "left",
+          "valign": "top"
+        },
+        "cta": {
+          "box": {
+            "x": 0.06,
+            "y": 0.84,
+            "w": 0.42,
+            "h": 0.07
+          },
+          "font_role": "body",
+          "weight": 400,
+          "size_ratio": 0.036,
+          "min_size_ratio": 0.024,
+          "line_height": 1.15,
+          "color": "paper",
+          "align": "center",
+          "valign": "center",
+          "fill": "accent",
+          "radius_ratio": 0.5
+        },
+        "disclaimer": {
+          "box": {
+            "x": 0.06,
+            "y": 0.93,
+            "w": 0.88,
+            "h": 0.04
+          },
+          "font_role": "body",
+          "weight": 400,
+          "size_ratio": 0.02,
+          "min_size_ratio": 0.016,
+          "line_height": 1.15,
+          "color": "ink",
+          "align": "left",
+          "valign": "bottom"
+        },
+        "logo": {
+          "box": {
+            "x": 0.06,
+            "y": 0.04,
+            "w": 0.22,
+            "h": 0.09
+          },
+          "logo_role": "primary"
+        },
+        "image": {
+          "box": {
+            "x": 0,
+            "y": 0,
+            "w": 1,
+            "h": 0.55
+          },
+          "fit": "cover"
+        }
+      },
+      "panels": [
+        {
+          "id": "copy",
+          "box": {
+            "x": 0,
+            "y": 0.55,
+            "w": 1,
+            "h": 0.45
+          },
+          "fill": "paper",
+          "opacity": 1,
+          "radius_ratio": 0
+        }
+      ],
+      "textures": [
+        {
+          "style_id": "lines",
+          "box": {
+            "x": 0,
+            "y": 0,
+            "w": 1,
+            "h": 0.55
+          },
+          "opacity": 0.5
+        }
+      ],
+      "scene_note": "Keep the main subject in the upper half of the frame."
+    },
+    {
+      "id": "story-split",
+      "canvases": [
+        "9:16"
+      ],
+      "uses": [
+        "ad",
+        "organic"
+      ],
+      "background": "paper",
+      "slots": {
+        "headline": {
+          "box": {
+            "x": 0.06,
+            "y": 0.55,
+            "w": 0.88,
+            "h": 0.11
+          },
+          "font_role": "heading",
+          "weight": 400,
+          "size_ratio": 0.075,
+          "min_size_ratio": 0.04,
+          "line_height": 1.15,
+          "color": "ink",
+          "align": "left",
+          "valign": "top"
+        },
+        "body": {
+          "box": {
+            "x": 0.06,
+            "y": 0.67,
+            "w": 0.88,
+            "h": 0.06
+          },
+          "font_role": "body",
+          "weight": 400,
+          "size_ratio": 0.036,
+          "min_size_ratio": 0.024,
+          "line_height": 1.15,
+          "color": "ink",
+          "align": "left",
+          "valign": "top"
+        },
+        "cta": {
+          "box": {
+            "x": 0.06,
+            "y": 0.745,
+            "w": 0.5,
+            "h": 0.05
+          },
+          "font_role": "body",
+          "weight": 400,
+          "size_ratio": 0.036,
+          "min_size_ratio": 0.024,
+          "line_height": 1.15,
+          "color": "paper",
+          "align": "center",
+          "valign": "center",
+          "fill": "accent",
+          "radius_ratio": 0.5
+        },
+        "disclaimer": {
+          "box": {
+            "x": 0.06,
+            "y": 0.81,
+            "w": 0.88,
+            "h": 0.03
+          },
+          "font_role": "body",
+          "weight": 400,
+          "size_ratio": 0.02,
+          "min_size_ratio": 0.016,
+          "line_height": 1.15,
+          "color": "ink",
+          "align": "left",
+          "valign": "bottom"
+        },
+        "logo": {
+          "box": {
+            "x": 0.06,
+            "y": 0.16,
+            "w": 0.24,
+            "h": 0.07
+          },
+          "logo_role": "primary"
+        },
+        "image": {
+          "box": {
+            "x": 0,
+            "y": 0,
+            "w": 1,
+            "h": 0.52
+          },
+          "fit": "cover"
+        }
+      },
+      "panels": [
+        {
+          "id": "copy",
+          "box": {
+            "x": 0,
+            "y": 0.52,
+            "w": 1,
+            "h": 0.48
+          },
+          "fill": "paper",
+          "opacity": 1,
+          "radius_ratio": 0
+        }
+      ],
+      "textures": [
+        {
+          "style_id": "lines",
+          "box": {
+            "x": 0,
+            "y": 0,
+            "w": 1,
+            "h": 0.52
+          },
+          "opacity": 0.5
+        }
+      ],
+      "scene_note": "Keep the main subject in the upper half of the frame."
+    }
+  ],
+  "visual_policy": {
+    "min_references": 1,
+    "uses": {
+      "ad": {
+        "min_references": 2,
+        "max_references": 4,
+        "draft": {
+          "selection": "cheapest"
+        },
+        "final": {
+          "selection": "pinned",
+          "provider": "higgsfield",
+          "model_id": "nano_banana_pro"
+        }
+      },
+      "organic": {
+        "max_references": 4,
+        "draft": {
+          "selection": "cheapest"
+        },
+        "final": {
+          "selection": "pinned",
+          "provider": "higgsfield",
+          "model_id": "nano_banana_pro"
+        }
+      }
+    }
+  }
+}

@@ -1343,6 +1343,45 @@ export type BrandPackage = {
     blocks_compile: boolean;
     affected_asset_ids: Array<Uuid>;
   }>;
+  style_set?: Array<BrandSystemStyleSetItem>;
+  templates?: Array<BrandSystemTemplate>;
+  visual_policy?: BrandSystemVisualPolicy | null;
+};
+
+/** Workspace brand system v1 (brand-system-v1.schema.json) */
+export type BrandSystem = {
+  schema_version: "cs-brand-system-v1";
+  workspace_id: Uuid;
+  sha256: Sha256;
+  manifest_sha256: Sha256;
+  brand_name: string;
+  assets: Array<AssetRecord>;
+  style_set: Array<BrandSystemStyleSetItem>;
+  logos: Array<{
+    id: Slug;
+    asset: AssetRef;
+    role: "primary" | "secondary" | "mark" | "monochrome" | "reversed";
+    allowed_backgrounds: Array<string>;
+    min_width_px: number;
+    clear_space_ratio: number;
+    allow_crop: false;
+    allow_distort: false;
+  }>;
+  palette: Array<{
+    token: Slug;
+    hex: string;
+    role: string;
+  }>;
+  typography: Array<{
+    id: Slug;
+    family: string;
+    role: string;
+    font_assets: Array<AssetRef>;
+    weights: Array<number>;
+    fallback_family: string | null;
+  }>;
+  templates: Array<BrandSystemTemplate>;
+  visual_policy: BrandSystemVisualPolicy | null;
 };
 
 export type Uuid = string;
@@ -1580,4 +1619,114 @@ export type Approval = {
   approved_at: Timestamp;
   policy_revision: string;
   sha256: Sha256;
+};
+
+export type BrandSystemTags = {
+  offers: Array<string>;
+  angles: Array<string>;
+  formats: Array<string>;
+};
+
+export type BrandSystemStyleSetItem = {
+  id: Slug;
+  role: "style_reference" | "template" | "logo" | "texture" | "font";
+  asset: AssetRef;
+  ad_safe: boolean;
+  allowed_uses: Array<"ad" | "organic" | "library" | "website">;
+  default: boolean;
+  caption: string | null;
+  tags: BrandSystemTags;
+};
+
+export type BrandSystemBox = {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+};
+
+export type BrandSystemTextSlot = {
+  box: BrandSystemBox;
+  font_role: string;
+  weight: number;
+  size_ratio: number;
+  min_size_ratio: number;
+  line_height: number;
+  color: Slug;
+  align: "left" | "center" | "right";
+  valign: "top" | "center" | "bottom";
+};
+
+export type BrandSystemCtaSlot = {
+  box: BrandSystemBox;
+  font_role: string;
+  weight: number;
+  size_ratio: number;
+  min_size_ratio: number;
+  line_height: number;
+  color: Slug;
+  align: "left" | "center" | "right";
+  valign: "top" | "center" | "bottom";
+  fill: Slug;
+  radius_ratio: number;
+};
+
+export type BrandSystemTemplate = {
+  id: Slug;
+  sha256: Sha256;
+  canvases: Array<"1:1" | "4:5" | "9:16" | "16:9">;
+  uses: Array<"ad" | "organic" | "library" | "website">;
+  background: Slug;
+  slots: {
+    headline: BrandSystemTextSlot;
+    body: BrandSystemTextSlot | null;
+    cta: BrandSystemCtaSlot | null;
+    disclaimer: BrandSystemTextSlot | null;
+    logo: {
+      box: BrandSystemBox;
+      logo_role: "primary" | "secondary" | "mark" | "monochrome" | "reversed";
+    };
+    image: {
+      box: BrandSystemBox;
+      fit: "cover" | "contain";
+    };
+  };
+  panels: Array<{
+    id: Slug;
+    box: BrandSystemBox;
+    fill: Slug;
+    opacity: number;
+    radius_ratio: number;
+  }>;
+  textures: Array<{
+    style_id: Slug;
+    box: BrandSystemBox;
+    opacity: number;
+  }>;
+  scene_note: string | null;
+};
+
+export type BrandSystemModelRule = {
+  selection: "cheapest";
+} | {
+  selection: "pinned";
+  provider: string;
+  model_id: string;
+};
+
+export type BrandSystemUsePolicy = {
+  min_references?: number;
+  max_references: number;
+  draft: BrandSystemModelRule;
+  final: BrandSystemModelRule;
+};
+
+export type BrandSystemVisualPolicy = {
+  min_references: number;
+  uses: {
+    ad?: BrandSystemUsePolicy;
+    organic?: BrandSystemUsePolicy;
+    library?: BrandSystemUsePolicy;
+    website?: BrandSystemUsePolicy;
+  };
 };

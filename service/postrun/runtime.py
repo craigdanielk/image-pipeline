@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 
 from PIL import Image
 
+from ..brand import visual_system
 from ..catalogue.creative import CatalogueError, get_shot, load_catalogue
 from ..composition import fontinfo
 from ..composition.assets import same_ref
@@ -39,7 +40,7 @@ from ..db import worker_transaction
 from ..errors import ServiceError
 from ..runtime.worker import Retryable           # same class: the runtime reschedules it with its backoff table
 from ..brand.gateway import GatewayUnavailable
-from . import layout
+from . import layout, template_layout
 
 log = logging.getLogger("creative_studio.postrun")
 
@@ -117,6 +118,8 @@ class PostRunRuntime:
         ctx = self._context(lease)
         stage = item["stage"]
         try:
+            if stage != "deliver_handoff":
+                self._load_brand_system(lease, ctx)
             if stage == "compose_image":
                 return self.compose(lease, ctx)
             if stage == "publish_export":
@@ -195,9 +198,15 @@ class PostRunRuntime:
         keys, infos = self._assets(ctx)
         source = StoreAssetSource(self.store, keys)
         scene = ctx["outputs"][0]["ref"]
-        logo_spec = next((l for l in package["logos"] if l["role"] == "primary"), package["logos"][0] if package["logos"] else None)
+        template = self._template(ctx)
+        if template is not None:
+            role = template["slots"]["logo"]["logo_role"]
+            logo_spec = next((l for l in package["logos"] if l["role"] == role), None)
+        else:
+            logo_spec = next((l for l in package["logos"] if l["role"] == "primary"),
+                             package["logos"][0] if package["logos"] else None)
         if logo_spec is None:
-            raise Blocked("logo_asset_missing", "brand package has no logo")
+            raise Blocked("logo_asset_missing", "brand package has no logo" + (f" with role {role}" if template else ""))
         logo_m = self._mirror_for(ctx, logo_spec["asset"])
         if logo_m is None:
             raise Blocked("logo_asset_missing", "the package logo file has no Studio-owned copy", [logo_spec["id"]])
@@ -210,12 +219,29 @@ class PostRunRuntime:
                 logo_px = im.size
         except Exception:
             raise Blocked("logo_asset_missing", "the package logo is not a decodable raster image", [logo_spec["id"]])
-        chosen, not_rendered = layout.pick_copy(request["exact_copy"])
-        text_zone = _text_zone(request)
+        if template is not None:
+            doc, render, composed = self._compose_template(ctx, fmt, source, scene, logo_spec, logo_m, template)
+        else:
+            doc, render, composed = self._compose_default(ctx, fmt, source, scene, logo_spec, logo_m, logo_px)
+        with self._tx() as cur:
+            cur.execute("select * from public.cs_post_save_composition(%s,%s,%s,%s::jsonb,%s,%s::jsonb,%s)",
+                        (*lease, json.dumps(doc), semantic_sha256(doc), json.dumps(_input_refs(doc)),
+                         self.settings.runtime_principal))
+            saved = dict(cur.fetchone())
+        detail = {**composed, "render_sha256": render.sha256, "renderer_version": render.renderer_version,
+                  "model_drawn_text": False}
+        return self._finish(lease, "composed", None, detail,
+                            {"composition_version_id": str(saved["version_id"]), "render_sha256": render.sha256},
+                            "publish_export")
+
+    def _compose_default(self, ctx, fmt, source, scene, logo_spec, logo_m, logo_px) -> tuple[dict, object, dict]:
+        """The built-in layout, for workspaces whose brand declares no template."""
+        chosen, not_rendered = layout.pick_copy(ctx["request"]["exact_copy"])
+        text_zone = _text_zone(ctx["request"])
         if text_zone == "none":          # the shot reserved no text space: lay out no text and record all copy as unrendered
             chosen = {"headline": None, "body": None, "cta": None, "disclaimers": []}
-            not_rendered = sorted(c["id"] for c in request["exact_copy"])
-        library = request["origin"].get("kind") == "marketing-os-library"   # image + logo layer, no campaign copy
+            not_rendered = sorted(c["id"] for c in ctx["request"]["exact_copy"])
+        library = ctx["request"]["origin"].get("kind") == "marketing-os-library"   # image + logo layer, no campaign copy
         has_text = any(chosen[k] for k in ("headline", "body", "cta")) or bool(chosen["disclaimers"])
         if not library and not has_text and text_zone != "none":
             raise Blocked("exact_copy_missing", "the request has no headline, body, cta or disclaimer copy to compose")
@@ -231,7 +257,7 @@ class PostRunRuntime:
             # and leave the wording to the post itself, instead of withholding the picture (2026-11-05, Regenic).
             text_skipped = {"code": err.code, "message": err.message}
             chosen = {"headline": None, "body": None, "cta": None, "disclaimers": []}
-            not_rendered = sorted(c["id"] for c in request["exact_copy"])
+            not_rendered = sorted(c["id"] for c in ctx["request"]["exact_copy"])
             text_zone, fonts, weights = "none", {}, {}
         board_id = fmt["id"]
         zone = layout.safe_zone_for(fmt["preset"], fmt["width_px"], fmt["height_px"])
@@ -241,7 +267,7 @@ class PostRunRuntime:
             layers = layout.build_layers(
                 width=fmt["width_px"], height=fmt["height_px"], safe_rect=safe_rect, scene=scene, logo=logo_m["ref"],
                 logo_id=logo_spec["id"], logo_px=logo_px, clear_space_ratio=logo_spec["clear_space_ratio"],
-                fonts=fonts, weights=weights, chosen=chosen, palette=package["palette"], step=step,
+                fonts=fonts, weights=weights, chosen=chosen, palette=ctx["package"]["palette"], step=step,
                 text_zone=text_zone)
             doc = layout.composition_doc(
                 workspace_id=ctx["plan"]["workspace_id"], run_id=ctx["run"]["id"], canvas=ctx["work"]["canvas_node_id"],
@@ -251,7 +277,7 @@ class PostRunRuntime:
             doc["sha256"] = artifact_sha256(doc)
             try:
                 validate_composition(doc)
-                render = render_artboard(doc, board_id, brand_package=package, assets=source, safe_zone=zone,
+                render = render_artboard(doc, board_id, brand_package=ctx["package"], assets=source, safe_zone=zone,
                                          mime_type=fmt["mime_type"])
                 break
             except CompositionError as err:
@@ -260,17 +286,97 @@ class PostRunRuntime:
                     raise Blocked(err.code, err.message, list(getattr(err, "related_ids", []) or []))
         else:
             raise Blocked(last.code, last.message, list(getattr(last, "related_ids", []) or []))
+        return doc, render, {"layout_version": layout.LAYOUT_VERSION, "type_scale_step": step,
+                             "copy_not_rendered": not_rendered, "text_skipped": text_skipped}
+
+    # -- brand system and template --------------------------------------------------------------------------------
+    def _load_brand_system(self, lease, ctx) -> None:
+        """Put the brand system the plan pinned into the context; its files and look join the package's."""
+        pinned = (ctx.get("plan_summary") or {}).get("brand_system")
+        ctx["system"] = visual_system.SOURCE_NONE
+        if not pinned or ctx["package"] is None:
+            return
+        if pinned["source"] == "package":
+            ctx["system"] = visual_system.from_package(ctx["package"], ctx["mirrors"])
+            return
         with self._tx() as cur:
-            cur.execute("select * from public.cs_post_save_composition(%s,%s,%s,%s::jsonb,%s,%s::jsonb,%s)",
-                        (*lease, json.dumps(doc), semantic_sha256(doc), json.dumps(_input_refs(doc)),
-                         self.settings.runtime_principal))
-            saved = dict(cur.fetchone())
-        detail = {"layout_version": layout.LAYOUT_VERSION, "type_scale_step": step, "copy_not_rendered": not_rendered,
-                  "render_sha256": render.sha256, "renderer_version": render.renderer_version,
-                  "model_drawn_text": False, "text_skipped": text_skipped}
-        return self._finish(lease, "composed", None, detail,
-                            {"composition_version_id": str(saved["version_id"]), "render_sha256": render.sha256},
-                            "publish_export")
+            cur.execute("select public.cs_post_brand_system(%s,%s,%s) as c", lease)
+            found = cur.fetchone()["c"]
+        if found is None:
+            raise Blocked("source_unavailable", "the brand system this plan was made with is not readable")
+        ctx["system"] = visual_system.from_document(found["document"])
+        ctx["mirrors"] = ctx["mirrors"] + found["files"]
+        ctx["package"] = visual_system.effective_package(ctx["package"], ctx["system"])
+
+    @staticmethod
+    def _template(ctx) -> dict | None:
+        """The exact template the plan pinned. A plan that has one is never composed with the built-in layout."""
+        sha = ctx["plan"]["program"]["template_sha256"]
+        if sha is None:
+            return None
+        found = next((t for t in ctx["system"]["templates"] if visual_system.template_sha256(t) == sha), None)
+        if found is None:
+            raise Blocked("template_unknown", "the template this plan was made with is not in its brand system")
+        return found
+
+    def _slot_font(self, ctx, source, slot) -> dict:
+        """The brand font file for a slot's declared role and weight; never another role, weight or font."""
+        for typo in ctx["package"]["typography"]:
+            if typo["role"] != slot["font_role"] or slot["weight"] not in typo["weights"]:
+                continue
+            for fa in typo["font_assets"]:
+                m = self._mirror_for(ctx, fa)
+                data = source.fetch(m["ref"]) if m else None
+                if data is None:
+                    continue
+                try:
+                    if fontinfo.inspect(data).weight_class == slot["weight"]:
+                        return m["ref"]
+                except CompositionError as err:
+                    raise Blocked(err.code, err.message, [typo["id"]]) from None
+        raise Blocked("font_asset_missing", f"no brand font file for role {slot['font_role']} weight {slot['weight']}")
+
+    def _compose_template(self, ctx, fmt, source, scene, logo_spec, logo_m, template) -> tuple[dict, object, dict]:
+        chosen, not_rendered = layout.pick_copy(ctx["request"]["exact_copy"])
+        copy, unplaced = template_layout.slot_copy(template, chosen)
+        if any(c["id"] in unplaced for c in chosen["disclaimers"]):
+            raise Blocked("template_slot_missing", f"template {template['id']} has no disclaimer slot for this copy")
+        if not copy and ctx["request"]["origin"].get("kind") != "marketing-os-library":
+            raise Blocked("exact_copy_missing", "the request has no copy for any slot of this template")
+        slots = template["slots"]
+        fonts = {name: self._slot_font(ctx, source, slots[name]) for name in copy}
+        palette = {p["token"]: p["hex"].upper() for p in ctx["package"]["palette"]}
+        styles = {i["id"]: i for i in ctx["system"]["style_set"]}
+        textures = {t["style_id"]: styles[t["style_id"]]["asset"] for t in template["textures"]}
+        sizes = {name: slots[name]["size_ratio"] for name in copy}
+        zone = layout.safe_zone_for(fmt["preset"], fmt["width_px"], fmt["height_px"])
+        while True:
+            layers = template_layout.build_layers(
+                template, width=fmt["width_px"], height=fmt["height_px"], scene=scene, logo=logo_m["ref"],
+                logo_id=logo_spec["id"], palette=palette, fonts=fonts, textures=textures, copy=copy, sizes=sizes)
+            doc = layout.composition_doc(
+                workspace_id=ctx["plan"]["workspace_id"], run_id=ctx["run"]["id"], canvas=ctx["work"]["canvas_node_id"],
+                created_at=ctx["plan"]["created_at"], created_by=ctx["run"]["requested_by"],
+                recipe=ctx["plan"]["sources"]["recipe"], artboard_id=fmt["id"], width=fmt["width_px"],
+                height=fmt["height_px"], layers=layers, refinish=_refinish(ctx),
+                layout_version=template_layout.TEMPLATE_LAYOUT_VERSION, background=palette[template["background"]])
+            doc["sha256"] = artifact_sha256(doc)
+            try:
+                validate_composition(doc)
+                render = render_artboard(doc, fmt["id"], brand_package=ctx["package"], assets=source, safe_zone=zone,
+                                         mime_type=fmt["mime_type"])
+                break
+            except CompositionError as err:
+                related = list(getattr(err, "related_ids", []) or [])
+                name = next((n for n in copy if related and related[0].split("-")[0] == n), None)
+                nxt = template_layout.smaller(slots[name], sizes[name]) if err.code == "text_overflow" and name else None
+                if nxt is None:
+                    raise Blocked(err.code, err.message, related) from None
+                sizes[name] = nxt
+        return doc, render, {
+            "layout_version": template_layout.TEMPLATE_LAYOUT_VERSION, "text_skipped": None,
+            "template": {"id": template["id"], "sha256": template["sha256"]}, "size_ratios": sizes,
+            "copy_not_rendered": sorted(set(not_rendered) | set(unplaced))}
 
     @staticmethod
     def _mirror_for(ctx, source_ref: dict):
@@ -386,7 +492,7 @@ class PostRunRuntime:
                     raise Blocked("source_lineage_missing", "package asset record with rights not found",
                                   [ref["asset_version_id"]])
                 records.append({**pr, "ref": ref, "name": m["name"][:255], "size_bytes": m["size_bytes"],
-                                "width_px": m["width"], "height_px": m["height"], "parent_assets": [src]})
+                                "width_px": m["width"], "height_px": m["height"], "parent_assets": [] if src == ref else [src]})
         return records, generated
 
     @staticmethod

@@ -71,8 +71,9 @@ def request_projection(request: dict) -> dict:
         "provider_selection": request["provider_selection"],
         "constraints": request["constraints"],
     }
-    if "shot_spec" in request:   # absent for legacy requests, so their hashes do not change
-        projection["shot_spec"] = request["shot_spec"]
+    for key in ("shot_spec", "use", "template_id", "template_sha256"):
+        if key in request:   # absent for legacy requests, so their hashes do not change
+            projection[key] = request[key]
     return projection
 
 

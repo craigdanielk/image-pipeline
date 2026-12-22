@@ -10,8 +10,11 @@ from __future__ import annotations
 import re
 import uuid
 
+from ..brand import visual_system
 from ..brand.mos_brandkit import package_version_ref
 from ..errors import ServiceError
+from ..postrun.layout import pick_copy
+from ..postrun.template_layout import TEMPLATE_LAYOUT_VERSION
 from ..providers.canonical import artifact_digest, digest
 from ..providers.contracts import ContractViolation, validate
 from ..requests import compile_mapping
@@ -33,7 +36,14 @@ def node_id_for(fmt_id: str) -> str:
     return ("render-" + _SLUG_BAD.sub("-", fmt_id.lower()).strip("-"))[:64].rstrip("-_")
 
 
-def select_entry(catalogue: list[dict], request: dict, tier: str) -> dict:
+def _image_capacity(entry: dict) -> int:
+    roles = (entry.get("entry") or {}).get("reference_roles") or []
+    return max((int(r.get("max_count") or 0) for r in roles if r.get("role") == "image"), default=0)
+
+
+def select_entry(catalogue: list[dict], request: dict, tier: str, rule: dict | None = None, references: int = 0) -> dict:
+    """rule: the brand's model policy. Without one (no brand system declared) the cheapest fitting entry is used, as
+    before; with one, "cheapest" happens only because the policy says so and a pinned model is never substituted."""
     sel = request["provider_selection"]
     mode = request["budget"]["funding_source"]
     cands = [e for e in catalogue if e["tier"] == tier and mode in e["credential_modes"]]
@@ -44,6 +54,13 @@ def select_entry(catalogue: list[dict], request: dict, tier: str) -> dict:
     cap = sel.get("max_unit_cost_micros")
     if cap is not None:
         cands = [e for e in cands if e["unit_cost_micros"] <= cap]
+    if rule is not None:
+        cands = [e for e in cands if _image_capacity(e) >= references]
+        if rule["selection"] == "pinned":
+            cands = [e for e in cands if (e["provider"], e["model_id"]) == (rule["provider"], rule["model_id"])]
+            if not cands:
+                raise ServiceError(409, "catalogue_unavailable", f"the brand's {tier} model {rule['model_id']} has no "
+                                   f"current priced entry that fits this request with {references} reference image(s)")
     if not cands:
         raise ServiceError(409, "catalogue_unavailable", "no current priced catalogue entry fits this request")
     return sorted(cands, key=lambda e: (e["unit_cost_micros"], e["entry_id"]))[0]
@@ -99,8 +116,21 @@ def _reference_bindings(entry: dict, references: list[dict]) -> tuple[list[dict]
     return inputs, bindings
 
 
-def content_key(request: dict, treatment: dict, package: dict, entries: list[dict], tier: str) -> str:
-    return digest({"request": request["sha256"], "treatment": treatment["sha256"], "brand_package": package["sha256"],
+def _reference_note(references: list[dict], style_ids: set[str]) -> str:
+    """Tells the model what each attached image is for: a style reference sets the look, never the subject."""
+    style = [i for i, r in enumerate(references, 1) if r["asset"]["asset_version_id"] in style_ids]
+    if not style:
+        return ""
+    which = f"image {style[0]} shows" if len(style) == 1 else f"images {', '.join(map(str, style))} show"
+    return (f"Reference {which} the brand's look: match the light, colour grading, materials and mood, and do not copy "
+            "the subjects, products, packaging, logos or text in them.")
+
+
+def content_key(request: dict, treatment: dict, package: dict, entries: list[dict], tier: str,
+                brand_system_sha256: str | None = None) -> str:
+    # brand_system only when one is in force, so plans of workspaces without one keep their key
+    extra = {"brand_system": brand_system_sha256} if brand_system_sha256 else {}
+    return digest({**extra, "request": request["sha256"], "treatment": treatment["sha256"], "brand_package": package["sha256"],
                    "catalogue": sorted((e["entry_id"], e["sha256"]) for e in entries), "tier": tier,
                    "compiler": COMPILER_VERSION, "lowering": LOWERING_VERSION})
 
@@ -117,16 +147,44 @@ def brand_elements(package: dict) -> dict:
 
 
 def compile_plan(*, request: dict, treatment: dict, package: dict, catalogue: list[dict], tier: str, revision: int,
-                 product_spec: dict | None = None) -> tuple[dict, dict, str, list[dict]]:
-    """Returns (plan, summary, content_key, entries_used)."""
+                 product_spec: dict | None = None,
+                 system: dict = visual_system.SOURCE_NONE) -> tuple[dict, dict, str, list[dict]]:
+    """Returns (plan, summary, content_key, entries_used). ``system`` is the brand system in force
+    (service/brand/visual_system.py); its rules are re-checked here because not every request comes through intake."""
     if treatment.get("status") != "accepted":
         raise ServiceError(409, "treatment_not_frozen", "only an accepted treatment revision compiles")
     nodes, outputs, canvases, used = [], [], [], {}
+    enforced = visual_system.declared(system)
+    in_force = system["sha256"] if enforced or system["source"] == "registry" else None
+    look = visual_system.effective_package(package, system)      # palette, logos and fonts in force
+    references = request.get("references") or []
+    use = (visual_system.use_of(request.get("use"), request["origin"]["kind"], request["formats"])
+           if enforced or system["source"] == "registry" or request.get("template_id") else None)
+    rule, style, template = None, [], None
+    if enforced:
+        rule = visual_system.model_rule(system, use, tier)
+        style = visual_system.check_references(system, use, references, request["created_at"])
+    style_ids = {i["asset"]["asset_version_id"] for i in style}
+    if enforced or request.get("template_id"):
+        for fmt in request["formats"]:
+            if fmt["kind"] == "image":
+                template = visual_system.check_template(system, use, _aspect(fmt), request.get("template_id"),
+                                                        request.get("template_sha256"))
+        if template is not None:
+            visual_system.check_composable(package, system, template)
+            visual_system.check_copy(template, request["exact_copy"])
     for fmt in request["formats"]:
-        mapping = compile_mapping.compile_inputs({**request, "formats": [fmt]}, treatment, package, product_spec)
-        entry = select_entry(catalogue, request, tier)
+        mapping = compile_mapping.compile_inputs({**request, "formats": [fmt]}, treatment, look, product_spec)
+        entry = select_entry(catalogue, request, tier, rule, len(references))
         used[entry["entry_id"]] = entry
         prompt = mapping["provider_prompt"]
+        additions = [{"source": source, "text": text} for source, text in (
+            ("reference_note", _reference_note(references, style_ids)),
+            ("template_scene_note", (template or {}).get("scene_note"))) if text]
+        positive = " ".join([prompt["positive"], *(a["text"] for a in additions)])
+        # `positive` is what the provider gets. With a brand system in force, what was written and what we added are also
+        # told apart, so Marketing OS can prove the written prompt is untouched and show the person the rest.
+        parts = {"written": prompt["positive"], "additions": additions} if in_force else {}
         units = fmt["count"]
         if units > entry["max_units_per_request"]:
             raise ServiceError(409, "catalogue_unavailable",
@@ -134,13 +192,13 @@ def compile_plan(*, request: dict, treatment: dict, package: dict, catalogue: li
         nid = node_id_for(fmt["id"])
         cost = entry["unit_cost_micros"] * units
         e = entry["entry"]
-        ref_inputs, ref_bindings = _reference_bindings(entry, request.get("references") or [])
+        ref_inputs, ref_bindings = _reference_bindings(entry, references)
         nodes.append({
             "id": nid, "kind": NODE_KIND, "implementation_version": NODE_IMPL, "dependencies": [], "inputs": ref_inputs,
             "provider_call": {
                 "provider": entry["provider"], "model_id": entry["model_id"], "catalogue_entry_id": entry["entry_id"],
                 "endpoint_key": entry["endpoint_key"], "adapter_version": e["adapter_version"],
-                "request_schema_sha256": e["request_schema_sha256"], "positive_prompt": prompt["positive"],
+                "request_schema_sha256": e["request_schema_sha256"], "positive_prompt": positive,
                 "negative_prompt": prompt.get("negative"), "parameters": _params(entry, units, fmt), "media_bindings": ref_bindings,
                 "seed": None,
                 "retries": {"automatic_resubmits": 0, "transport_before_dispatch_max": 2, "same_intent_replay_max": 0}},
@@ -151,7 +209,7 @@ def compile_plan(*, request: dict, treatment: dict, package: dict, catalogue: li
         outputs.append({"id": f"out-{nid}"[:64], "node_id": nid, "port": "image", "format": fmt})
         canvases.append({"format_id": fmt["id"], "preset": fmt["preset"], "width_px": fmt["width_px"],
                          "height_px": fmt["height_px"], "count": units, "node_id": nid, "lane": mapping["lane"],
-                         "prompt": {"positive": prompt["positive"], "negative": prompt.get("negative")},
+                         "prompt": {"positive": positive, "negative": prompt.get("negative"), **parts},
                          "model": {"provider": entry["provider"], "model_id": entry["model_id"],
                                    "catalogue_entry_id": entry["entry_id"]}})
     entries = [used[k] for k in sorted(used)]
@@ -159,25 +217,36 @@ def compile_plan(*, request: dict, treatment: dict, package: dict, catalogue: li
     if total > request["budget"]["max_cost_micros"]:
         raise ServiceError(409, "plan_over_budget",
                            f"plan maximum {total} exceeds the request budget {request['budget']['max_cost_micros']}")
-    ckey = content_key(request, treatment, package, entries, tier)
+    ckey = content_key(request, treatment, package, entries, tier, in_force)
     cat_sha = digest(sorted((e["entry_id"], e["sha256"]) for e in entries))
     graph_sha = digest({"lowering": LOWERING_VERSION, "nodes": [{"id": n["id"], "kind": n["kind"],
                                                                 "dependencies": n["dependencies"]} for n in nodes]})
     ws = request["workspace_id"]
+    composition = None
+    if template is not None:
+        chosen, _ = pick_copy(request["exact_copy"])
+        composition = digest({"layout": TEMPLATE_LAYOUT_VERSION, "template_sha256": template["sha256"],
+                              "brand_system_sha256": in_force, "formats": [f["id"] for f in request["formats"]],
+                              "copy": {k: [c["id"] for c in (v if isinstance(v, list) else [v] if v else [])]
+                                       for k, v in chosen.items()}})
     program = {
         "schema_version": "cs-program-v1", "compiler_version": COMPILER_VERSION, "lowering_version": LOWERING_VERSION,
         "node_registry_sha256": digest({"registry": [NODE_KIND, NODE_IMPL]}), "catalogue_sha256": cat_sha,
-        "template_sha256": None,
+        "template_sha256": template["sha256"] if template else None,
         "source_semantics": {"request_sha256": compile_mapping.request_semantic_sha256(request),
                              "treatment_sha256": compile_mapping.treatment_semantic_sha256(treatment),
-                             "recipe_graph_sha256": graph_sha, "composition_sha256": None},
-        "asset_inputs": [], "nodes": nodes, "outputs": outputs, "budget_ceiling_micros": total, "currency": "USD"}
+                             "recipe_graph_sha256": graph_sha, "composition_sha256": composition},
+        "asset_inputs": [r["asset"] for r in references] if enforced else [], "nodes": nodes, "outputs": outputs, "budget_ceiling_micros": total, "currency": "USD"}
     compile_hash = digest(program)
     refs = {"request": version_ref(request, "creative-request"), "treatment": version_ref(treatment, "treatment"),
             "recipe": {"authority": "creative-studio", "workspace_id": ws, "kind": "recipe",
                        "id": _u5("builtin-recipe", LOWERING_VERSION), "version_id": _u5("builtin-recipe-v", graph_sha),
                        "revision": 1, "sha256": graph_sha},
-            "composition": None, "brand_package": package_version_ref(package),
+            "composition": composition and {
+                "authority": "creative-studio", "workspace_id": ws, "kind": "composition_template",
+                "id": _u5("composition-template", ws, template["id"]), "version_id": _u5("composition-template-v", composition),
+                "revision": 1, "sha256": composition},
+            "brand_package": package_version_ref(package),
             "catalogue": {"authority": "creative-studio", "workspace_id": ws, "kind": "provider_catalogue",
                           "id": _u5("catalogue", cat_sha), "version_id": _u5("catalogue-v", cat_sha), "revision": 1,
                           "sha256": cat_sha}}
@@ -199,10 +268,18 @@ def compile_plan(*, request: dict, treatment: dict, package: dict, catalogue: li
         "compile_hash": compile_hash, "revision": revision, "tier": tier,
         "pinned": {"treatment": refs["treatment"], "request": refs["request"], "brand_package": refs["brand_package"],
                    "catalogue": refs["catalogue"]},
-        "canvases": canvases, "brand_elements": brand_elements(package),
+        "canvases": canvases, "brand_elements": brand_elements(look),
         "text_layers": [{"id": c["id"], "role": c["role"], "text": c["text"], "language": c["language"],
                          "composed_by": "composition", "model_drawn": False} for c in request["exact_copy"]],
         "references": {"count": len(request["references"]),
                        "bound_to_provider_call": any(n["provider_call"]["media_bindings"] for n in plan["program"]["nodes"])},
         "estimated_credits": None, "quote_status": "unquoted"}
+    if in_force:       # what the picture carries; composition reads the pinned brand_system.sha256 back
+        summary["brand_system"] = {"source": system["source"], "sha256": in_force, "use": use}
+        summary["template"] = template and {"id": template["id"], "sha256": template["sha256"]}
+        summary["references"]["style"] = [{"id": i["id"], "sha256": i["asset"]["sha256"], "ad_safe": i["ad_safe"]} for i in style]
+        summary["model_selection"] = {"basis": "visual_policy", **rule} if rule else {"basis": "cheapest", "selection": "cheapest"}
+    if request["offering"]["kind"] in ("hybrid", "physical_product") and request["offering"]["physical_product_spec"] is None:
+        # Said out loud instead of silently taking the no-geometry lane: the scene shows no exact product.
+        summary["product_geometry"] = "none: the offering has no ProductSpec, so no exact product is shown"
     return plan, summary, ckey, entries

@@ -23,6 +23,8 @@ BASE_ID = "https://schemas.creative-studio.invalid/v1/"
 # schema_version constant -> schema file
 SCHEMA_FILES = {
     "brand-package-v1": "brand-package-v1.schema.json",
+    "cs-brand-system-v1": "brand-system-v1.schema.json",
+    "cs-brand-manifest-v1": "brand-manifest-v1.schema.json",
     "cs-creative-request-v1": "creative-request-v1.schema.json",
     "cs-treatment-v1": "treatment-v1.schema.json",
     "cs-authoring-draft-v1": "authoring-draft-v1.schema.json",

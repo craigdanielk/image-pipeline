@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from service.requests import contracts
 from service.requests.canonical import artifact_sha256, jcs_sha256
 
+from . import visual_system
 from .errors import InputRefusal
 
 # Stable namespace for source-derived identities (uuid5); not a secret.
@@ -253,7 +254,17 @@ def build_package(export: dict) -> PackageBuild:
         raise InputRefusal("asset_hash_mismatch", "guide revision/PDF differs from the one the BrandKit pins",
                            ["/guide"])
 
-    used = {f["ref"]["asset_version_id"] for f in files if f.get("kind") in ("logo", "pdf", "reference")} | {
+    # -- style set, templates, visual policy (brand-system-v1 definitions; absent on kits that declare none) ----
+    look = {key: _field(content, key)[0] for key in ("style_set", "templates", "visual_policy")}
+    look = {key: value for key, value in look.items() if value}
+    for item in look.get("style_set") or []:
+        f = by_version.get((item.get("asset") or {}).get("asset_version_id"))
+        if f is None or f["ref"] != item["asset"]:
+            raise InputRefusal("asset_hash_mismatch", f"style set file {item.get('id')} is missing or differs",
+                               ["/artifact/content/style_set/value"])
+
+    used = {i["asset"]["asset_version_id"] for i in look.get("style_set") or []}
+    used |= {f["ref"]["asset_version_id"] for f in files if f.get("kind") in ("logo", "pdf", "reference")} | {
         r["asset_version_id"] for t in typography for r in t["font_assets"]}
     assets = []
     for f in files:
@@ -301,12 +312,14 @@ def build_package(export: dict) -> PackageBuild:
                   "prohibited_terms": [str(t) for t in vocabulary.get("dont") or []][:100]},
         "usage_rules": rules[:100],
         "unresolved_decisions": decisions[:100],
+        **look,
     }
     document["sha256"] = artifact_sha256(document)
     try:
         contracts.validate(document, "brand-package-v1")
     except contracts.ContractViolation as exc:
         raise InputRefusal("invalid_contract", str(exc), exc.field_paths) from None
+    visual_system.check_declaration(visual_system.from_package(document))
     receipt_ref = {"receipt_id": approval["receipt_id"], "authority": approval["authority"],
                    "policy_revision": approval["policy_revision"], "sha256": approval["sha256"],
                    "higgsfield_payload_sha256": jcs_sha256(hf)}

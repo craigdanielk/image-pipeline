@@ -467,6 +467,16 @@
         }
       }
     },
+    "use": {
+      "$comment": "Optional, additive: what the picture is for. Absent on a workspace with a brand system means ad (library origin: library).",
+      "$ref": "brand-system-v1.schema.json#/$defs/use"
+    },
+    "template_id": {
+      "$ref": "common.schema.json#/$defs/slug"
+    },
+    "template_sha256": {
+      "$ref": "common.schema.json#/$defs/sha256"
+    },
     "constraints": {
       "type": "object",
       "additionalProperties": false,

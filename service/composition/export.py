@@ -113,7 +113,7 @@ def _rights_check(record: dict, use: str, channel: str, at: datetime, role: str)
     if use not in rights["allowed_uses"]:
         raise CompositionError("rights_denied", f"{role} rights do not allow '{use}'", ["/rights/allowed_uses"], [rid])
     # An empty channel list on permitted rights is "no channel restriction recorded" (the owner confirmed the brand
-    # files as theirs without listing channels), not "no channel": it blocked Regenic's own logo on its own pages.
+    # files as theirs without listing channels), not "no channel": it blocked a brand's own logo on its own pages.
     if channel is not None and rights["channels"] and channel not in rights["channels"] \
             and "*" not in rights["channels"]:
         raise CompositionError("rights_denied", f"{role} rights do not cover channel {channel!r}",

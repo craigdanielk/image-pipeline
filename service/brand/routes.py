@@ -6,6 +6,7 @@ import json
 from service.errors import ServiceError
 from service.requests import contracts
 
+from . import visual_system
 from .errors import InputRefusal
 from .gateway import GatewayUnavailable
 
@@ -48,6 +49,8 @@ def operation_document(op: dict) -> dict:
 
 def register(api_cls, route):
     from service.api import _uuid   # B1 helper
+    from service.plans.store import catalogue
+    from service.requests import store as rstore
 
     def body_uuid(body, name):
         try:
@@ -140,8 +143,8 @@ def register(api_cls, route):
                                  self.settings.release_id, key, digest))
                     row = cur.fetchone()
                 break
-            except Exception as exc:  # noqa: BLE001 - only a unique-key race is retried; anything else re-raises
-                if attempt == 2 or (getattr(exc, "sqlstate", None) or getattr(exc, "pgcode", None)) != "23505":
+            except ServiceError as exc:      # only a unique-key race is retried; anything else re-raises
+                if attempt == 2 or exc.sqlstate != "23505":
                     raise
         return (200 if row["replayed"] else 202), {
             "operation_id": row["operation_id"], "state": row["state"], "replayed": row["replayed"],
@@ -183,8 +186,24 @@ def register(api_cls, route):
                 cur.execute("select public.cs_brand_package_eligibility(%s,%s,%s,null) as e",
                             (workspace_id, version_id, action))
                 elig[action] = cur.fetchone()["e"]
-        return 200, {"package": row["payload"], "eligibility": elig}
+            system = rstore.brand_system(cur, workspace_id, row["payload"])
+        # `package` is the immutable import; `visual_system` is what is enforced (a provisioned registry wins).
+        return 200, {"package": row["payload"], "eligibility": elig, "visual_system": visual_system.public_view(system)}
+
+    @route("GET", W + r"/brand-readiness")
+    def cs_brand_readiness(self, req, workspace_id):
+        """Can this workspace make on-brand pictures? Names every gap; Marketing OS refuses picture prep on any."""
+        workspace_id = _uuid(workspace_id)
+        _, tx = self._tx(req)
+        with tx as cur:
+            self._require_read(cur, workspace_id)
+            cur.execute("select payload from public.cs_source_imports where workspace_id = %s and kind = 'brand_package' "
+                        "order by created_at desc, revision desc limit 1", (workspace_id,))
+            row = cur.fetchone()
+            package = row["payload"] if row else None
+            system = rstore.brand_system(cur, workspace_id, package)
+            return 200, visual_system.readiness(system, package, catalogue(cur))
 
     for fn in (b2_create_connection, b2_list_connections, b2_refresh_connection, b2_import_brand_package,
-               b2_get_operation, b2_get_brand_package):
+               b2_get_operation, b2_get_brand_package, cs_brand_readiness):
         setattr(api_cls, fn.__name__, fn)

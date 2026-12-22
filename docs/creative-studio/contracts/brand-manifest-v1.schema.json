@@ -1,0 +1,588 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.creative-studio.invalid/v1/brand-manifest-v1.schema.json",
+  "title": "Brand provisioning manifest v1",
+  "$comment": "A client's brand system declared as code; applied by scripts/ops/provision_brand.py. File paths are relative to the manifest and may not leave its folder. asset ids name assets inside this manifest.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "cs-brand-manifest-v1"
+    },
+    "brand_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "rights": {
+      "$ref": "#/$defs/rights"
+    },
+    "assets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "common.schema.json#/$defs/slug"
+          },
+          "role": {
+            "$ref": "brand-system-v1.schema.json#/$defs/style_set_item/properties/role"
+          },
+          "file": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "sha256": {
+            "$ref": "common.schema.json#/$defs/sha256"
+          },
+          "mime_type": {
+            "type": "string",
+            "enum": [
+              "image/png",
+              "image/jpeg",
+              "image/webp",
+              "font/ttf",
+              "font/otf"
+            ]
+          },
+          "ad_safe": {
+            "type": "boolean"
+          },
+          "allowed_uses": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "ad",
+                "organic",
+                "library",
+                "website"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 4,
+            "uniqueItems": true
+          },
+          "default": {
+            "type": "boolean"
+          },
+          "caption": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tags": {
+            "$ref": "brand-system-v1.schema.json#/$defs/tags"
+          },
+          "rights": {
+            "$ref": "#/$defs/rights"
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "file",
+          "sha256",
+          "mime_type",
+          "ad_safe",
+          "allowed_uses"
+        ]
+      },
+      "minItems": 1,
+      "maxItems": 200
+    },
+    "logos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "primary",
+              "secondary",
+              "mark",
+              "monochrome",
+              "reversed"
+            ]
+          },
+          "allowed_backgrounds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "minItems": 1,
+            "maxItems": 20
+          },
+          "min_width_px": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4000
+          },
+          "clear_space_ratio": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "asset_id": {
+            "$ref": "common.schema.json#/$defs/slug"
+          }
+        },
+        "required": [
+          "role",
+          "allowed_backgrounds",
+          "min_width_px",
+          "clear_space_ratio",
+          "asset_id"
+        ]
+      },
+      "minItems": 0,
+      "maxItems": 20
+    },
+    "fonts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "family": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "role": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "asset_ids": {
+            "type": "array",
+            "items": {
+              "$ref": "common.schema.json#/$defs/slug"
+            },
+            "minItems": 1,
+            "maxItems": 20
+          },
+          "weights": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 900
+            },
+            "minItems": 1,
+            "maxItems": 9
+          }
+        },
+        "required": [
+          "family",
+          "role",
+          "asset_ids",
+          "weights"
+        ]
+      },
+      "minItems": 0,
+      "maxItems": 20
+    },
+    "palette": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "$ref": "common.schema.json#/$defs/slug"
+          },
+          "hex": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$"
+          },
+          "role": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "token",
+          "hex",
+          "role"
+        ]
+      },
+      "minItems": 0,
+      "maxItems": 60
+    },
+    "templates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "common.schema.json#/$defs/slug"
+          },
+          "canvases": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "1:1",
+                "4:5",
+                "9:16",
+                "16:9"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 4,
+            "uniqueItems": true
+          },
+          "uses": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "ad",
+                "organic",
+                "library",
+                "website"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 4,
+            "uniqueItems": true
+          },
+          "background": {
+            "$ref": "common.schema.json#/$defs/slug"
+          },
+          "slots": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "headline": {
+                "$ref": "brand-system-v1.schema.json#/$defs/text_slot"
+              },
+              "body": {
+                "anyOf": [
+                  {
+                    "$ref": "brand-system-v1.schema.json#/$defs/text_slot"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "cta": {
+                "anyOf": [
+                  {
+                    "$ref": "brand-system-v1.schema.json#/$defs/cta_slot"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "disclaimer": {
+                "anyOf": [
+                  {
+                    "$ref": "brand-system-v1.schema.json#/$defs/text_slot"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "logo": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "box": {
+                    "$ref": "brand-system-v1.schema.json#/$defs/box"
+                  },
+                  "logo_role": {
+                    "type": "string",
+                    "enum": [
+                      "primary",
+                      "secondary",
+                      "mark",
+                      "monochrome",
+                      "reversed"
+                    ]
+                  }
+                },
+                "required": [
+                  "box",
+                  "logo_role"
+                ]
+              },
+              "image": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "box": {
+                    "$ref": "brand-system-v1.schema.json#/$defs/box"
+                  },
+                  "fit": {
+                    "type": "string",
+                    "enum": [
+                      "cover",
+                      "contain"
+                    ]
+                  }
+                },
+                "required": [
+                  "box",
+                  "fit"
+                ]
+              }
+            },
+            "required": [
+              "headline",
+              "body",
+              "cta",
+              "disclaimer",
+              "logo",
+              "image"
+            ]
+          },
+          "panels": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "$ref": "common.schema.json#/$defs/slug"
+                },
+                "box": {
+                  "$ref": "brand-system-v1.schema.json#/$defs/box"
+                },
+                "fill": {
+                  "$ref": "common.schema.json#/$defs/slug"
+                },
+                "opacity": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "radius_ratio": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 0.5
+                }
+              },
+              "required": [
+                "id",
+                "box",
+                "fill",
+                "opacity",
+                "radius_ratio"
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 10
+          },
+          "textures": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "style_id": {
+                  "$ref": "common.schema.json#/$defs/slug"
+                },
+                "box": {
+                  "$ref": "brand-system-v1.schema.json#/$defs/box"
+                },
+                "opacity": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              },
+              "required": [
+                "style_id",
+                "box",
+                "opacity"
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 10
+          },
+          "scene_note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "canvases",
+          "uses",
+          "background",
+          "slots",
+          "panels",
+          "textures",
+          "scene_note"
+        ]
+      },
+      "minItems": 0,
+      "maxItems": 60
+    },
+    "visual_policy": {
+      "anyOf": [
+        {
+          "$ref": "brand-system-v1.schema.json#/$defs/visual_policy"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "brand_name",
+    "rights",
+    "assets",
+    "logos",
+    "fonts",
+    "palette",
+    "templates",
+    "visual_policy"
+  ],
+  "$defs": {
+    "rights": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "permitted",
+            "restricted"
+          ]
+        },
+        "holder": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "basis": {
+          "type": "string",
+          "enum": [
+            "owned",
+            "licence",
+            "permission",
+            "public_domain",
+            "provider_terms",
+            "unknown"
+          ]
+        },
+        "allowed_uses": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "reference",
+              "embed",
+              "redistribute"
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 3,
+          "uniqueItems": true
+        },
+        "channels": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "minItems": 0,
+          "maxItems": 40
+        },
+        "territories": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "minItems": 1,
+          "maxItems": 60
+        },
+        "valid_from": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "attribution": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "restrictions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "minItems": 0,
+          "maxItems": 40
+        },
+        "recorded_by": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        }
+      },
+      "required": [
+        "status",
+        "holder",
+        "basis",
+        "allowed_uses",
+        "channels",
+        "territories",
+        "valid_from",
+        "expires_at",
+        "attribution",
+        "restrictions",
+        "recorded_by"
+      ]
+    }
+  }
+}

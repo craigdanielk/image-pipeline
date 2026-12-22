@@ -21,6 +21,7 @@ class ServiceError(Exception):
     status: int
     code: str
     detail: str = ""
+    sqlstate: str = ""        # of the database error behind it; for callers that retry, never sent to the client
 
     def body(self) -> dict:
         out = {"error": self.code}
@@ -38,5 +39,5 @@ def from_db_error(exc) -> ServiceError:
         code = message.split(":")[0].split()[0] if message else "refused"
         if sqlstate == "42501":
             code = "capability_denied"
-        return ServiceError(_SQLSTATE_HTTP[sqlstate], code)
-    return ServiceError(500, "internal_error", f"sqlstate {sqlstate or 'unknown'}")
+        return ServiceError(_SQLSTATE_HTTP[sqlstate], code, sqlstate=sqlstate)
+    return ServiceError(500, "internal_error", f"sqlstate {sqlstate or 'unknown'}", sqlstate=sqlstate)
