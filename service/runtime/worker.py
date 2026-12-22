@@ -200,9 +200,13 @@ class ProviderRuntime:
         cur = conn_cm.__enter__()
         try:
             cur.execute("set local lock_timeout = %s", (f"{METER_LOCK_WAIT_SECONDS}s",))
+            # The login's default statement_timeout (2 min on production) is shorter than the lock wait: it cancelled
+            # the wait with QueryCanceled, the invocation 500'd still holding its lease, and the item only came back
+            # 6 min later as lease_expired_before_dispatch (2026-12-22). Let lock_timeout be the bound that fires.
+            cur.execute("set local statement_timeout = %s", (f"{METER_LOCK_WAIT_SECONDS + 15}s",))
             try:
                 cur.execute("select pg_advisory_xact_lock(hashtextextended(%s, 0))", (key,))
-            except psycopg2.errors.LockNotAvailable:
+            except (psycopg2.errors.LockNotAvailable, psycopg2.errors.QueryCanceled):
                 raise Retryable("provider_account_busy", "another call on this Higgsfield account is running") from None
             yield
         finally:
