@@ -25,6 +25,11 @@ import hashlib
 import io
 import json
 import unittest
+import threading
+import time
+from unittest import mock
+from concurrent.futures import ThreadPoolExecutor
+import psycopg2.extras
 import uuid
 
 import psycopg2
@@ -343,6 +348,37 @@ class CsB2RealDatabase(unittest.TestCase):
         self._drain()
 
     # -- 04 unapproved / stale / incomplete / tampered refused -------------------------
+    def test_03b_two_identical_imports_at_once_give_one_operation(self):
+        biz, _ = self.gw.add(*fx.home_services("home-race"))
+        ws, conn = self._fresh_workspace(biz)
+        key, first = str(uuid.uuid4()), []
+        real, arrived = psycopg2.extras.RealDictCursor.execute, threading.Event()
+
+        def execute(cur, sql, args=None):      # the first caller holds its uncommitted row until the second is blocked on it
+            out = real(cur, sql, args)
+            if "cs_admit_brand_import" in str(sql) and not first:
+                first.append(True)
+                arrived.set()
+                for _ in range(200):
+                    with self.pg.connect() as admin:
+                        c = admin.cursor()
+                        c.execute("select count(*) from pg_stat_activity where wait_event_type = 'Lock' "
+                                  "and query like '%%cs_admit_brand_import%%' and pid <> pg_backend_pid()")
+                        if c.fetchone()[0]:
+                            blocked.set()
+                            break
+                    time.sleep(0.02)
+            return out
+        blocked = threading.Event()
+        with mock.patch.object(psycopg2.extras.RealDictCursor, "execute", execute), ThreadPoolExecutor(2) as pool:
+            a = pool.submit(self._admit, "owner_a", ws, conn, biz, key)
+            self.assertTrue(arrived.wait(10))
+            b = pool.submit(self._admit, "owner_a", ws, conn, biz, key)
+            (st_a, a), (st_b, b) = a.result(30), b.result(30)
+        self.assertTrue(blocked.is_set(), "the two requests really collided")
+        self.assertEqual((st_a, st_b), (202, 200), (a, b))
+        self.assertEqual((a["operation_id"], b["replayed"]), (b["operation_id"], True))
+
     def test_04_unapproved_brand_refused(self):
         biz, _ = self.gw.add(*fx.home_services("home-unapproved"))
         biz.status = "draft"

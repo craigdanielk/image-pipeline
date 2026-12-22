@@ -114,6 +114,9 @@ the provisioned one wins. Definitions live once, in `brand-system-v1.schema.json
   placement is an advert: any other stated `use` is refused (`use_channel_mismatch`).
 - **Model choice** follows `visual_policy`; the cheapest entry is used only where the policy says `cheapest`. The request's
   own cost ceiling still applies, and a pinned model is never substituted.
+- **Prompt additions are declared.** With a brand system in force, each `media_pack.canvases[].prompt` also carries
+  `written` (the prompt before additions) and `additions[] {source: reference_note|template_scene_note, text}`, in order.
+  `positive`, which the provider gets, is `written` and the addition texts joined with one space.
 - **Composition** with a template takes positions, sizes, fonts and colours from the template and brand palette. There is
   no text-free fallback on that path: a font problem blocks the canvas. A run composes with the revision its plan pinned.
 - **Reads.** `GET W/brand-packages/{version}` adds a sibling `visual_system`; `package` is unchanged.

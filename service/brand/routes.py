@@ -143,8 +143,8 @@ def register(api_cls, route):
                                  self.settings.release_id, key, digest))
                     row = cur.fetchone()
                 break
-            except Exception as exc:  # noqa: BLE001 - only a unique-key race is retried; anything else re-raises
-                if attempt == 2 or (getattr(exc, "sqlstate", None) or getattr(exc, "pgcode", None)) != "23505":
+            except ServiceError as exc:      # only a unique-key race is retried; anything else re-raises
+                if attempt == 2 or exc.sqlstate != "23505":
                     raise
         return (200 if row["replayed"] else 202), {
             "operation_id": row["operation_id"], "state": row["state"], "replayed": row["replayed"],

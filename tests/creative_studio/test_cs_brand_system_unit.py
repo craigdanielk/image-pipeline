@@ -19,7 +19,7 @@ from tests.creative_studio import b2_mos_fixtures as fx
 from tests.creative_studio.b4_support import FIXTURES
 from tests.creative_studio import cs16_support
 from tests.creative_studio.test_cs16_unit import build as build_undeclared, load
-from tests.creative_studio.test_shot_compile import _spec
+from tests.creative_studio.test_shot_compile import ASSISTANT_POSITIVE, _spec
 
 MANIFEST = FIXTURES / "brand_manifest.example.json"
 SHAPE = "home-services-square"
@@ -214,6 +214,18 @@ class PlanCarriesTheBrand(unittest.TestCase):
         request["references"] = []
         with self.assertRaises(InputRefusal):
             compile_(request, treatment, package, system)
+
+    def test_what_was_added_to_the_written_prompt_is_declared(self):
+        words = ASSISTANT_POSITIVE
+        request, treatment, package, system = world(
+            shot_spec=_spec(canvas="1:1", prompt={"positive": words, "negative": "text, logos"}))
+        plan, summary, _, _ = compile_(request, treatment, package, system)
+        prompt = summary["canvases"][0]["prompt"]
+        self.assertEqual(prompt["written"], words)
+        self.assertEqual([a["source"] for a in prompt["additions"]], ["reference_note", "template_scene_note"])
+        self.assertEqual(prompt["additions"][1]["text"], system["templates"][0]["scene_note"])
+        self.assertEqual(prompt["positive"], " ".join([words, *(a["text"] for a in prompt["additions"])]))
+        self.assertEqual(plan["program"]["nodes"][0]["provider_call"]["positive_prompt"], prompt["positive"])
 
     def test_undeclared_workspace_compiles_exactly_as_before(self):
         request, treatment, package = load(SHAPE)

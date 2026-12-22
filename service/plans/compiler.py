@@ -155,6 +155,7 @@ def compile_plan(*, request: dict, treatment: dict, package: dict, catalogue: li
         raise ServiceError(409, "treatment_not_frozen", "only an accepted treatment revision compiles")
     nodes, outputs, canvases, used = [], [], [], {}
     enforced = visual_system.declared(system)
+    in_force = system["sha256"] if enforced or system["source"] == "registry" else None
     look = visual_system.effective_package(package, system)      # palette, logos and fonts in force
     references = request.get("references") or []
     use = (visual_system.use_of(request.get("use"), request["origin"]["kind"], request["formats"])
@@ -177,8 +178,13 @@ def compile_plan(*, request: dict, treatment: dict, package: dict, catalogue: li
         entry = select_entry(catalogue, request, tier, rule, len(references))
         used[entry["entry_id"]] = entry
         prompt = mapping["provider_prompt"]
-        notes = [_reference_note(references, style_ids), (template or {}).get("scene_note") or ""]
-        positive = " ".join([prompt["positive"], *(n for n in notes if n)])
+        additions = [{"source": source, "text": text} for source, text in (
+            ("reference_note", _reference_note(references, style_ids)),
+            ("template_scene_note", (template or {}).get("scene_note"))) if text]
+        positive = " ".join([prompt["positive"], *(a["text"] for a in additions)])
+        # `positive` is what the provider gets. With a brand system in force, what was written and what we added are also
+        # told apart, so Marketing OS can prove the written prompt is untouched and show the person the rest.
+        parts = {"written": prompt["positive"], "additions": additions} if in_force else {}
         units = fmt["count"]
         if units > entry["max_units_per_request"]:
             raise ServiceError(409, "catalogue_unavailable",
@@ -203,7 +209,7 @@ def compile_plan(*, request: dict, treatment: dict, package: dict, catalogue: li
         outputs.append({"id": f"out-{nid}"[:64], "node_id": nid, "port": "image", "format": fmt})
         canvases.append({"format_id": fmt["id"], "preset": fmt["preset"], "width_px": fmt["width_px"],
                          "height_px": fmt["height_px"], "count": units, "node_id": nid, "lane": mapping["lane"],
-                         "prompt": {"positive": positive, "negative": prompt.get("negative")},
+                         "prompt": {"positive": positive, "negative": prompt.get("negative"), **parts},
                          "model": {"provider": entry["provider"], "model_id": entry["model_id"],
                                    "catalogue_entry_id": entry["entry_id"]}})
     entries = [used[k] for k in sorted(used)]
@@ -211,7 +217,6 @@ def compile_plan(*, request: dict, treatment: dict, package: dict, catalogue: li
     if total > request["budget"]["max_cost_micros"]:
         raise ServiceError(409, "plan_over_budget",
                            f"plan maximum {total} exceeds the request budget {request['budget']['max_cost_micros']}")
-    in_force = system["sha256"] if enforced or system["source"] == "registry" else None
     ckey = content_key(request, treatment, package, entries, tier, in_force)
     cat_sha = digest(sorted((e["entry_id"], e["sha256"]) for e in entries))
     graph_sha = digest({"lowering": LOWERING_VERSION, "nodes": [{"id": n["id"], "kind": n["kind"],
