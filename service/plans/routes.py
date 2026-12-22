@@ -7,10 +7,12 @@ plans of the same request. No provider call, no network, no spend.
 """
 from __future__ import annotations
 
+from ..brand import visual_system
 from ..brand.errors import InputRefusal
 from ..brand.routes import W, _UUID, refusal
 from ..errors import ServiceError
 from ..requests import store as rstore
+from ..requests.documents import now_utc
 from . import compiler, store
 
 CONTRACT_ERRORS = None
@@ -50,16 +52,21 @@ def register(api_cls, route):
                 raise ServiceError(409, "brand_package_missing", elig["reason_codes"][0])
             package = pkg["payload"]
             entries = store.catalogue(cur)
+            system = rstore.brand_system(cur, workspace_id, package)
             try:
+                if visual_system.declared(system):      # the compiler has no clock: rights must also hold right now
+                    visual_system.check_references(
+                        system, visual_system.use_of(request.get("use"), request["origin"]["kind"], request["formats"]),
+                        request.get("references") or [], now_utc())
                 probe = compiler.compile_plan(request=request, treatment=treatment, package=package, catalogue=entries,
-                                              tier=tier, revision=1)
+                                              tier=tier, revision=1, system=system)
                 ckey = probe[2]
                 found = store.lookup(cur, workspace_id, object_id, ckey)
                 if found["existing"]:
                     return 200, _response(found["payload"], found["summary"], True, found.get("superseded_by"))
                 plan, summary, ckey, used = compiler.compile_plan(
                     request=request, treatment=treatment, package=package, catalogue=entries, tier=tier,
-                    revision=found["next_revision"])
+                    revision=found["next_revision"], system=system)
             except InputRefusal as err:
                 raise refusal(err) from None
             saved = store.save(cur, workspace_id, plan, summary, request, treatment, package["version_id"],

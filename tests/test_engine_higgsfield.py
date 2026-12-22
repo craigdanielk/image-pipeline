@@ -75,7 +75,7 @@ class FakeCLI:
         return ".".join(a[:2])
 
     def __call__(self, cmd, capture_output=False, text=False, env=None, **_kw):
-        if not isinstance(cmd, list) or cmd[0] != "higgsfield":
+        if not isinstance(cmd, list) or os.path.basename(cmd[0]) != "higgsfield":
             raise NetworkUsed(f"unexpected process: {cmd!r}")
         args = cmd[1:]
         self.calls.append((args, env))
@@ -116,6 +116,8 @@ class Base(unittest.TestCase):
             self.addCleanup(p.__exit__, None, None, None)
         for k in (hf.DEV_LOGIN_ENV, hf.HOSTED_RUNTIME_ENV, "HIGGSFIELD_WORKSPACE_ID", "HIGGSFIELD_CREDENTIALS_PATH"):
             os.environ.pop(k, None)
+        # The stub stands in for the CLI, so the result never depends on what this machine has installed.
+        os.environ[hf.CLI_BIN_ENV] = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "bin", "higgsfield")
         self.cat = hf.load_catalogue(CATALOGUE)
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)

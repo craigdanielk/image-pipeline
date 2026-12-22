@@ -15,7 +15,9 @@ from .canonical import artifact_preimage, artifact_sha256, canonical_text, reque
 
 REQUEST_EDITABLE = ("origin", "brand_package", "offering", "audiences", "objective", "hook", "locale", "exact_copy",
                     "formats", "references", "provider_selection", "budget", "constraints")
-REQUEST_OPTIONAL = ("shot_spec",)   # catalogue shot (mos-shot-spec-v1); absent on legacy prose-direction requests
+# shot_spec: catalogue shot (mos-shot-spec-v1), absent on legacy prose-direction requests.
+# use / template_*: what the picture is for and the brand template it is composed on (brand-system-v1).
+REQUEST_OPTIONAL = ("shot_spec", "use", "template_id", "template_sha256")
 TREATMENT_EDITABLE = ("source_request", "authorship", "direction", "shots", "sources")
 
 

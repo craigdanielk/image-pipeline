@@ -22,7 +22,8 @@ All client-triggered paid actions are explicit: treatment authoring, initial gen
 | `GET W/connections` | — | Safe connection IDs/scope/state; no credentials |
 | `POST W/connections/{id}/refresh` | `{expected_external_workspace_id:uuid}` | Current access and eligibility, or explicit authorization block |
 | `POST W/brand-packages/imports` | `{connection_id:uuid, package:VersionRef}` | 202 `cs-operation-v1` of kind `brand_package_import`, with `Location: W/operations/{id}`; exact package and copied asset refs appear only on durable completion |
-| `GET W/brand-packages/{version_id}` | — | Exact imported package plus separate current eligibility status; never silently upgrades |
+| `GET W/brand-packages/{version_id}` | — | Exact imported package plus separate current eligibility status; never silently upgrades. Sibling `visual_system`: the style set, templates and model policy in force |
+| `GET W/brand-readiness` | — | `{ready, gaps:[{code,message,canvas?}], …}`: whether this workspace can make on-brand pictures |
 | `GET W/provider-catalogues/current` | — | Effective immutable workspace catalogue VersionRef/document; no provider keys |
 | `GET W/provider-catalogues/{version_id}` | — | Exact historical revision; enabled/expiry eligibility checked separately at compile |
 

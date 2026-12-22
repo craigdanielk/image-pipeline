@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 
+from ..brand import visual_system
 from . import documents
 
 
@@ -60,6 +61,25 @@ def package_for_source(cur, workspace_id: str, binding_id: str, source_artifact_
                     where workspace_id = %s and binding_id = %s and source_kind = 'BrandKit'
                       and source_version_id = %s""", (workspace_id, binding_id, source_artifact_id))
     return _row(cur)
+
+
+def brand_system(cur, workspace_id: str, package: dict | None) -> dict:
+    """The visual system in force: the provisioned registry, else what the brand package itself declares."""
+    cur.execute("select document from public.cs_brand_systems where workspace_id = %s order by revision desc limit 1",
+                (workspace_id,))
+    row = cur.fetchone()
+    if row is not None:
+        return visual_system.from_document(row["document"])
+    if package is None:
+        return visual_system.SOURCE_NONE
+    cur.execute("""select m.source_asset_version_id::text as source_asset_version_id, m.source_sha256,
+                          jsonb_build_object('authority', 'creative-studio', 'workspace_id', v.workspace_id,
+                            'asset_id', v.asset_id, 'asset_version_id', v.id, 'revision', v.revision,
+                            'sha256', v.sha256, 'mime_type', v.mime_type) as ref
+                     from public.cs_source_asset_mirrors m
+                     join public.cs_asset_versions v on v.workspace_id = m.workspace_id and v.id = m.asset_version_id
+                    where m.workspace_id = %s""", (workspace_id,))
+    return visual_system.from_package(package, cur.fetchall())
 
 
 def eligibility(cur, workspace_id: str, version_id: str, action: str, channel: str | None = None) -> dict:

@@ -32,6 +32,7 @@ ROOTS = {
     "run-v1.schema.json": "Run",
     "run-event-v1.schema.json": "RunEvent",
     "brand-package-v1.schema.json": "BrandPackage",
+    "brand-system-v1.schema.json": "BrandSystem",
 }
 
 

@@ -92,11 +92,12 @@ def register(api_cls, route):
                 raise ServiceError(409, "source_unavailable", "the BrandKit these sources pin is not imported")
             package = {"document": pkg_row["payload"], "ref": package_version_ref(pkg_row["payload"]),
                        "source_artifact_id": str(pkg_row["source_version_id"])}
+            system = store.brand_system(cur, workspace_id, pkg_row["payload"])
             if library:   # image-library brief: no concept/copy; MOS checks the approved LibraryPack instead
-                fields = mos_intake.build_library_request_fields(visual, sources, package, binding_id)
+                fields = mos_intake.build_library_request_fields(visual, sources, package, binding_id, system)
                 source_versions = [sources["library"]]
             else:
-                fields = mos_intake.build_request_fields(visual, sources, package, binding_id)
+                fields = mos_intake.build_request_fields(visual, sources, package, binding_id, system)
                 source_versions = [sources["concept"], sources["content_pack"]["ref"]] + fields["origin"]["copy_versions"]
             try:
                 receipt = gw.eligibility(mos_workspace_id=mos_ws, user_id=actor.user_id, action="generate",

@@ -93,3 +93,28 @@ existing intake → treatment → compile → quote → run → compose → expo
 - Campaign sources (`mos-campaign-sources-v1`) now carry `budget` from the owner's approved media per-run cap
   (previously null, which intake refused as `budget_missing`). MOS omits `credential_binding_id`; intake sets it to
   the requesting connection, the same rule as library briefs.
+
+## Workspace brand systems (2026-12-22, additive)
+
+A workspace can declare how its pictures must look. The declaration is provisioned from a committed manifest
+(`brand-manifest-v1`, applied by `scripts/ops/provision_brand.py`) and saved as an immutable `brand-system-v1` revision
+in `cs_brand_systems`. `brand-package-v1` may carry the same `style_set`, `templates` and `visual_policy`; when both exist
+the provisioned one wins. Definitions live once, in `brand-system-v1.schema.json`.
+
+- **Versioning.** Every new field on an existing v1 schema is optional and enters the canonical projection only when
+  present, so saved documents keep their hashes. Requests: `use`, `template_id`, `template_sha256`; style references are
+  ordinary `references[]` with `role: "style"`. Generated clients must accept the new optional fields.
+- **Enforced once anything is declared**, at intake and again at compile (`service/brand/visual_system.py`):
+  `references_required`, `reference_unknown`, `reference_not_ad_safe`, `reference_use_not_allowed`,
+  `too_many_references`, `template_required`, `template_unknown`, `template_use_not_allowed`,
+  `template_canvas_unsupported`, `template_slot_missing` (disclaimer copy with no slot), `source_revision_changed`,
+  `model_policy_required`, `rights_denied`, `brand_system_invalid`, `catalogue_unavailable`. A workspace that declares
+  nothing compiles byte-identically to before and is reported as not ready.
+- **`ad_safe` is read from the declaration**, never from a request, and also applies to `library` pictures. A paid
+  placement is an advert: any other stated `use` is refused (`use_channel_mismatch`).
+- **Model choice** follows `visual_policy`; the cheapest entry is used only where the policy says `cheapest`. The request's
+  own cost ceiling still applies, and a pinned model is never substituted.
+- **Composition** with a template takes positions, sizes, fonts and colours from the template and brand palette. There is
+  no text-free fallback on that path: a font problem blocks the canvas. A run composes with the revision its plan pinned.
+- **Reads.** `GET W/brand-packages/{version}` adds a sibling `visual_system`; `package` is unchanged.
+  `GET W/brand-readiness` (assertion act `brand.readiness`) returns `{ready, gaps[]}` with one named gap per missing item.

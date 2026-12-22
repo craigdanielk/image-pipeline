@@ -260,14 +260,15 @@ def _build_zoned(zone, *, width, height, safe_rect, scene, logo, logo_id, logo_p
 
 
 def composition_doc(*, workspace_id: str, run_id: str, canvas: str, created_at: str, created_by: str, recipe: dict,
-                    artboard_id: str, width: int, height: int, layers: list[dict], refinish: int = 0) -> dict:
+                    artboard_id: str, width: int, height: int, layers: list[dict], refinish: int = 0,
+                    layout_version: str = LAYOUT_VERSION, background: str = BOARD_BACKGROUND) -> dict:
     # A re-finish (cs_retry_post_run on a delivered library image) is the next revision of the same composition.
-    version = u5("composition-v", run_id, canvas, LAYOUT_VERSION) if not refinish else \
-        u5("composition-v", run_id, canvas, LAYOUT_VERSION, "refinish", str(refinish))
+    version = u5("composition-v", run_id, canvas, layout_version) if not refinish else \
+        u5("composition-v", run_id, canvas, layout_version, "refinish", str(refinish))
     return {"schema_version": "cs-composition-v1", "id": u5("composition", run_id, canvas),
             "version_id": version, "revision": 1 + refinish,
             "workspace_id": workspace_id, "created_at": created_at, "created_by": created_by, "sha256": "",
             "kind": "image", "basis_recipe": recipe, "basis_run": None,
             "artboards": [{"id": artboard_id, "width": width, "height": height, "color_space": "srgb",
-                           "background": BOARD_BACKGROUND, "layers": layers}],
+                           "background": background, "layers": layers}],
             "video": None}

@@ -14,8 +14,10 @@ a typed refusal.
 """
 from __future__ import annotations
 
+from ..brand import visual_system
 from ..brand.errors import InputRefusal
 from ..brand.mos_brandkit import slug
+from . import documents
 
 VISUAL_REQUEST_SCHEMA = "mos-visual-request-v1"
 SHOT_SPEC_SCHEMA = "mos-shot-spec-v1"
@@ -43,6 +45,38 @@ def _with_shot_spec(fields: dict, visual_request: dict) -> dict:
     _require(isinstance(spec, dict) and spec.get("schema_version") == SHOT_SPEC_SCHEMA, "unsupported_schema_version",
              f"expected {SHOT_SPEC_SCHEMA}", "/visual_request/shot_spec/schema_version")
     return {**fields, "shot_spec": spec}
+
+
+def _with_brand_system(fields: dict, visual_request: dict, system: dict, at: str | None) -> dict:
+    """Carry MOS's chosen style references and template, checked against the brand system in force. ``ad_safe`` and the
+    asset itself come from that system; what the request says about them is not trusted."""
+    entries = {i["id"]: i for i in system["style_set"]}
+    references = list(fields["references"])
+    for r in visual_request.get("references") or []:
+        item = entries.get(r.get("id"))
+        _require(r.get("role") == "style_reference" and item is not None, "reference_unknown",
+                 f"reference {r.get('id')!r} is not a style reference of this workspace", "/visual_request/references")
+        _require(r.get("sha256") == item["asset"]["sha256"], "source_revision_changed",
+                 f"style reference {item['id']} changed since Marketing OS chose it", "/visual_request/references")
+        references.append({"id": item["id"], "role": "style", "asset": item["asset"], "required": True, "strength": None})
+    out = {**fields, "references": references}
+    for key in ("use", "template_id", "template_sha256"):
+        if visual_request.get(key) is not None:
+            out[key] = visual_request[key]
+    fmt, declared = fields["formats"][0], visual_system.declared(system)
+    if not declared and not out.get("template_id"):
+        return out
+    use = visual_system.use_of(out.get("use"), fields["origin"]["kind"], fields["formats"])
+    if declared:
+        visual_system.policy_for(system, use)
+        visual_system.check_references(system, use, references, at or documents.now_utc())
+    if fmt["kind"] == "image":
+        template = visual_system.check_template(system, use, visual_request.get("canvas"), out.get("template_id"),
+                                                out.get("template_sha256"))
+        if template is not None:
+            visual_system.check_copy(template, fields["exact_copy"])
+            out["template_sha256"] = template["sha256"]
+    return out
 
 
 def _copy_entries(variant: dict, copy_ref: dict, locale: str, claims: dict) -> list[dict]:
@@ -73,7 +107,8 @@ def _copy_entries(variant: dict, copy_ref: dict, locale: str, claims: dict) -> l
 
 
 def build_request_fields(visual_request: dict, sources: dict, brand_package: dict,
-                         credential_binding_id: str | None = None) -> dict:
+                         credential_binding_id: str | None = None, system: dict = visual_system.SOURCE_NONE,
+                         at: str | None = None) -> dict:
     """creative-request-v1 editable fields for one MOS visual job."""
     _require(visual_request.get("schema_version") == VISUAL_REQUEST_SCHEMA, "unsupported_schema_version",
              f"expected {VISUAL_REQUEST_SCHEMA}", "/visual_request/schema_version")
@@ -186,7 +221,7 @@ def build_request_fields(visual_request: dict, sources: dict, brand_package: dic
         "constraints": {"forbidden": forbidden, "required": required, "exact_logo_layers": True,
                         "exact_copy_layers": True},
     }
-    return _with_shot_spec(fields, visual_request)
+    return _with_shot_spec(_with_brand_system(fields, visual_request, system, at), visual_request)
 
 
 def build_treatment_fields(sources: dict, request_ref: dict, brand_package_ref: dict) -> dict:
@@ -213,7 +248,8 @@ def is_library_request(visual_request: dict) -> bool:
     return isinstance(visual_request, dict) and visual_request.get("source") == "library"
 
 
-def build_library_request_fields(visual_request: dict, sources: dict, brand_package: dict, credential_binding_id: str) -> dict:
+def build_library_request_fields(visual_request: dict, sources: dict, brand_package: dict, credential_binding_id: str,
+                                 system: dict = visual_system.SOURCE_NONE, at: str | None = None) -> dict:
     """creative-request-v1 fields for one approved image-library brief: no campaign concept, copy, claims or
     destination (origin kind ``marketing-os-library``, exact_copy empty). MOS supplies the brief's direction, the
     offer facts, the per-offer budget ceiling and the library approval; the funding binding is this connection."""
@@ -269,7 +305,7 @@ def build_library_request_fields(visual_request: dict, sources: dict, brand_pack
         "budget": budget,
         "constraints": {"forbidden": forbidden, "required": required, "exact_logo_layers": True, "exact_copy_layers": True},
     }
-    return _with_shot_spec(fields, visual_request)
+    return _with_shot_spec(_with_brand_system(fields, visual_request, system, at), visual_request)
 
 
 def build_library_treatment_fields(sources: dict, request_ref: dict, brand_package_ref: dict) -> dict:

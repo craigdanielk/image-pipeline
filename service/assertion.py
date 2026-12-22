@@ -50,6 +50,7 @@ POLICY: dict[str, Policy] = {
     "b2_import_brand_package": Policy("brand_package.import"),
     "b2_get_operation": Policy("operation.read", required=False),
     "b2_get_brand_package": Policy("brand_package.read", required=False),
+    "cs_brand_readiness": Policy("brand.readiness", required=False),
     # creative request intake, treatments, compile
     "b2_intake_marketing_os": Policy("request.intake"),
     "b2_create_request": Policy("request.create"),

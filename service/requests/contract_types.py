@@ -11,6 +11,9 @@ Slug = str
 Uri = str
 MoneyMicros = int
 Authority = Literal['creative-studio', 'brand-ci-studio', 'marketing-os']
+BrandSystemV1Use = Literal['ad', 'organic', 'library', 'website']
+BrandSystemV1Canvas = Literal['1:1', '4:5', '9:16', '16:9']
+BrandSystemV1ModelRule = Union[BrandSystemV1ModelRule0, BrandSystemV1ModelRule1]
 
 
 class VersionRef(TypedDict):
@@ -197,6 +200,171 @@ class EligibilityReceipt(TypedDict):
     sha256: Sha256
 
 
+class BrandSystemV1Box(TypedDict):
+    x: float
+    y: float
+    w: float
+    h: float
+
+
+class BrandSystemV1StyleSetItem(TypedDict):
+    id: Slug
+    role: Literal['style_reference', 'template', 'logo', 'texture', 'font']
+    asset: AssetRef
+    ad_safe: bool
+    allowed_uses: List[Literal['ad', 'organic', 'library', 'website']]
+    default: bool
+    caption: Union[str, None]
+    tags: Tags
+
+
+class BrandSystemV1Tags(TypedDict):
+    offers: List[str]
+    angles: List[str]
+    formats: List[str]
+
+
+class BrandSystemV1TextSlot(TypedDict):
+    box: Box
+    font_role: str
+    weight: int
+    size_ratio: float
+    min_size_ratio: float
+    line_height: float
+    color: Slug
+    align: Literal['left', 'center', 'right']
+    valign: Literal['top', 'center', 'bottom']
+
+
+class BrandSystemV1CtaSlot(TypedDict):
+    box: Box
+    font_role: str
+    weight: int
+    size_ratio: float
+    min_size_ratio: float
+    line_height: float
+    color: Slug
+    align: Literal['left', 'center', 'right']
+    valign: Literal['top', 'center', 'bottom']
+    fill: Slug
+    radius_ratio: float
+
+
+class BrandSystemV1TemplateSlotsLogo(TypedDict):
+    box: Box
+    logo_role: Literal['primary', 'secondary', 'mark', 'monochrome', 'reversed']
+
+
+class BrandSystemV1TemplateSlotsImage(TypedDict):
+    box: Box
+    fit: Literal['cover', 'contain']
+
+
+class BrandSystemV1TemplateSlots(TypedDict):
+    headline: TextSlot
+    body: Union[TextSlot, None]
+    cta: Union[CtaSlot, None]
+    disclaimer: Union[TextSlot, None]
+    logo: BrandSystemV1TemplateSlotsLogo
+    image: BrandSystemV1TemplateSlotsImage
+
+
+class BrandSystemV1TemplatePanelsItem(TypedDict):
+    id: Slug
+    box: Box
+    fill: Slug
+    opacity: float
+    radius_ratio: float
+
+
+class BrandSystemV1TemplateTexturesItem(TypedDict):
+    style_id: Slug
+    box: Box
+    opacity: float
+
+
+class BrandSystemV1Template(TypedDict):
+    id: Slug
+    sha256: Sha256
+    canvases: List[Literal['1:1', '4:5', '9:16', '16:9']]
+    uses: List[Literal['ad', 'organic', 'library', 'website']]
+    background: Slug
+    slots: BrandSystemV1TemplateSlots
+    panels: List[BrandSystemV1TemplatePanelsItem]
+    textures: List[BrandSystemV1TemplateTexturesItem]
+    scene_note: Union[str, None]
+
+
+class BrandSystemV1ModelRule0(TypedDict):
+    selection: Literal['pinned']
+    provider: str
+    model_id: str
+
+
+class BrandSystemV1ModelRule1(TypedDict):
+    selection: Literal['cheapest']
+
+
+class BrandSystemV1UsePolicy(TypedDict):
+    min_references: NotRequired[int]
+    max_references: int
+    draft: ModelRule
+    final: ModelRule
+
+
+class BrandSystemV1VisualPolicyUses(TypedDict):
+    ad: NotRequired[UsePolicy]
+    organic: NotRequired[UsePolicy]
+    library: NotRequired[UsePolicy]
+    website: NotRequired[UsePolicy]
+
+
+class BrandSystemV1VisualPolicy(TypedDict):
+    min_references: int
+    uses: BrandSystemV1VisualPolicyUses
+
+
+class BrandSystemV1LogosItem(TypedDict):
+    id: Slug
+    asset: AssetRef
+    role: Literal['primary', 'secondary', 'mark', 'monochrome', 'reversed']
+    allowed_backgrounds: List[str]
+    min_width_px: int
+    clear_space_ratio: float
+    allow_crop: Literal[False]
+    allow_distort: Literal[False]
+
+
+class BrandSystemV1PaletteItem(TypedDict):
+    token: Slug
+    hex: str
+    role: str
+
+
+class BrandSystemV1TypographyItem(TypedDict):
+    id: Slug
+    family: str
+    role: str
+    font_assets: List[AssetRef]
+    weights: List[int]
+    fallback_family: Union[str, None]
+
+
+class BrandSystemV1(TypedDict):
+    schema_version: Literal['cs-brand-system-v1']
+    workspace_id: Uuid
+    sha256: Sha256
+    manifest_sha256: Sha256
+    brand_name: str
+    assets: List[AssetRecord]
+    style_set: List[StyleSetItem]
+    logos: List[BrandSystemV1LogosItem]
+    palette: List[BrandSystemV1PaletteItem]
+    typography: List[BrandSystemV1TypographyItem]
+    templates: List[Template]
+    visual_policy: Union[VisualPolicy, None]
+
+
 class BrandPackageV1Source(TypedDict):
     bci_version_id: Uuid
     bci_revision: int
@@ -283,6 +451,9 @@ class BrandPackageV1(TypedDict):
     voice: BrandPackageV1Voice
     usage_rules: List[BrandPackageV1UsageRulesItem]
     unresolved_decisions: List[BrandPackageV1UnresolvedDecisionsItem]
+    style_set: NotRequired[List[BrandSystemV1StyleSetItem]]
+    templates: NotRequired[List[BrandSystemV1Template]]
+    visual_policy: NotRequired[Union[BrandSystemV1VisualPolicy, None]]
 
 
 class CreativeRequestV1Origin0(TypedDict):
@@ -403,6 +574,9 @@ class CreativeRequestV1(TypedDict):
     provider_selection: ProviderSelection
     budget: Budget
     shot_spec: NotRequired[CreativeRequestV1ShotSpec]
+    use: NotRequired[BrandSystemV1Use]
+    template_id: NotRequired[Slug]
+    template_sha256: NotRequired[Sha256]
     constraints: CreativeRequestV1Constraints
 
 

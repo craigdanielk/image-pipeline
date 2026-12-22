@@ -9,6 +9,11 @@ _STATUS = {
     "approval_receipt_invalid": 422, "higgsfield_payload_mismatch": 422, "unsupported_schema_version": 400,
     "invalid_contract": 422, "unsupported_canvas": 422, "copy_selection_required": 422, "claim_unsourced": 422,
     "budget_missing": 422, "offering_geometry_forbidden": 422, "treatment_not_accepted": 409,
+    # a declared brand system is enforced, never worked around (service/brand/visual_system.py)
+    "references_required": 409, "reference_unknown": 422, "reference_not_ad_safe": 422, "reference_use_not_allowed": 422,
+    "too_many_references": 422, "template_required": 409, "template_unknown": 422, "template_use_not_allowed": 422,
+    "template_canvas_unsupported": 422, "template_slot_missing": 422, "model_policy_required": 409,
+    "brand_system_invalid": 422, "use_channel_mismatch": 422,
     "physical_product_spec_required": 422, "unsupported_offering": 422, "upstream_unavailable": 502,
 }
 

@@ -15,7 +15,7 @@ from pathlib import Path
 from .contracts import CONTRACTS_DIR
 
 OUT = Path(__file__).with_name("contract_types.py")
-SOURCES = ["common.schema.json", "brand-package-v1.schema.json", "creative-request-v1.schema.json",
+SOURCES = ["common.schema.json", "brand-system-v1.schema.json", "brand-package-v1.schema.json", "creative-request-v1.schema.json",
            "treatment-v1.schema.json", "authoring-draft-v1.schema.json", "operation-v1.schema.json"]
 
 

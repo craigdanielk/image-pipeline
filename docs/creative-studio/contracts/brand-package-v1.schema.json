@@ -407,6 +407,32 @@
       },
       "minItems": 0,
       "maxItems": 100
+    },
+    "style_set": {
+      "type": "array",
+      "items": {
+        "$ref": "brand-system-v1.schema.json#/$defs/style_set_item"
+      },
+      "minItems": 0,
+      "maxItems": 200
+    },
+    "templates": {
+      "type": "array",
+      "items": {
+        "$ref": "brand-system-v1.schema.json#/$defs/template"
+      },
+      "minItems": 0,
+      "maxItems": 60
+    },
+    "visual_policy": {
+      "anyOf": [
+        {
+          "$ref": "brand-system-v1.schema.json#/$defs/visual_policy"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "required": [
@@ -431,5 +457,47 @@
     "voice",
     "usage_rules",
     "unresolved_decisions"
+  ],
+  "allOf": [
+    {
+      "$comment": "A declared style set is never optional: its policy asks for at least one reference.",
+      "if": {
+        "properties": {
+          "style_set": {
+            "contains": {
+              "properties": {
+                "role": {
+                  "const": "style_reference"
+                }
+              },
+              "required": [
+                "role"
+              ]
+            }
+          }
+        },
+        "required": [
+          "style_set"
+        ]
+      },
+      "then": {
+        "properties": {
+          "visual_policy": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "properties": {
+                  "min_references": {
+                    "minimum": 1
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
   ]
 }
