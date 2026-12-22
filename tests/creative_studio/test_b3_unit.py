@@ -327,3 +327,47 @@ class ServiceCallbackDownloadTokenTests(unittest.TestCase):
             self.assertEqual(routes.download_token(SimpleNamespace(), svc_req), "runtime-jwt")
         anon_req = SimpleNamespace(bearer_token=lambda: "")
         self.assertEqual(routes.download_token(SimpleNamespace(), anon_req), "", "no service actor: nothing granted")
+
+
+class MeterLockTimeoutTests(unittest.TestCase):
+    """2026-12-22: the login's 2 min statement_timeout cancelled the 150 s meter-lock wait; the worker 500'd holding
+    its lease and the item stalled until lease recovery (lease_expired_before_dispatch)."""
+
+    def _runtime(self, lock_error):
+        import contextlib
+        import psycopg2.errors
+        from service.runtime.worker import ProviderRuntime
+
+        executed = []
+
+        class Cur:
+            def execute(self, sql, params=None):
+                executed.append((sql, params))
+                if "pg_advisory_xact_lock" in sql and lock_error is not None:
+                    raise lock_error("canceling statement")
+
+        @contextlib.contextmanager
+        def tx():
+            yield Cur()
+
+        rt = ProviderRuntime.__new__(ProviderRuntime)
+        rt._tx = tx
+        return rt, executed, psycopg2.errors
+
+    def test_statement_timeout_outlasts_lock_wait(self):
+        from service.runtime.worker import METER_LOCK_WAIT_SECONDS
+        rt, executed, _ = self._runtime(None)
+        with rt._account_meter_lock({"provider_account_fingerprint": "fp"}):
+            pass
+        settings = {sql.split("=")[0].strip(): params[0] for sql, params in executed if sql.startswith("set local")}
+        self.assertEqual(settings["set local lock_timeout"], f"{METER_LOCK_WAIT_SECONDS}s")
+        self.assertGreater(int(settings["set local statement_timeout"].rstrip("s")), METER_LOCK_WAIT_SECONDS)
+
+    def test_cancelled_wait_reschedules_as_busy(self):
+        import psycopg2.errors
+        for err in (psycopg2.errors.QueryCanceled, psycopg2.errors.LockNotAvailable):
+            rt, _, _ = self._runtime(err)
+            with self.assertRaises(Retryable) as ctx:
+                with rt._account_meter_lock({"provider_account_fingerprint": "fp"}):
+                    pass
+            self.assertEqual(ctx.exception.error_class, "provider_account_busy")
