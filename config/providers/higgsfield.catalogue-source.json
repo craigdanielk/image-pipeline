@@ -3,16 +3,16 @@
   "provenance": {
     "kind": "operator_snapshot",
     "observed_at": "2026-11-03T16:45:00Z",
-    "note": "Models and params from `higgsfield model get` (CLI 1.1.26); prices are the CLI's own free cost quote at publish time x the credit price below. Credit price is the most conservative public figure (smallest top-up pack, 80 credits for USD 5) so caps never understate spend; plan credits are cheaper. Result origins observed on real job URLs."
+    "note": "Models and params from `higgsfield model get` (CLI 1.1.26); prices are the CLI's own free cost quote at publish time x the credit price below. Credit price is the most conservative public figure (2026-12-22: pricing.md lists no top-up packs; Starter plan 270 credits for USD 19 = USD 0.07037/credit) so caps never understate spend; plan credits are cheaper. Result origins observed on real job URLs."
   },
   "provider": "higgsfield",
   "credit_price": {
-    "credit_price_micros": 62500,
+    "credit_price_micros": 70371,
     "source_url": "https://higgsfield.ai/pricing",
-    "observed_at": "2026-11-03T16:45:00Z",
-    "expires_at": "2026-12-03T00:00:00Z"
+    "observed_at": "2026-12-22T15:10:00Z",
+    "expires_at": "2027-01-21T00:00:00Z"
   },
-  "valid_until": "2026-12-03T00:00:00Z",
+  "valid_until": "2027-01-21T00:00:00Z",
   "credential_modes": [
     "workspace"
   ],
